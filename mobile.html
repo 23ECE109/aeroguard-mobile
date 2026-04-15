@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>AeroGuard</title>
+  <meta name="theme-color" content="#0a0e1a"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="AeroGuard"/>
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="apple-touch-icon" href="icon-192.png"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:       #0a0e1a;
+      --card:     #111827;
+      --card2:    #1a2235;
+      --blue:     #3b82f6;
+      --cyan:     #06b6d4;
+      --green:    #10b981;
+      --yellow:   #f59e0b;
+      --red:      #ef4444;
+      --purple:   #8b5cf6;
+      --text:     #f1f5f9;
+      --muted:    #64748b;
+      --border:   #1e3a5f;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      padding-bottom: 70px;
+      overflow-x: hidden;
+    }
+
+    /* ── Top Header ── */
+    .top-bar {
+      background: linear-gradient(135deg, #0d1b2e, #111827);
+      padding: 14px 18px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .top-logo { font-size: 1.1rem; font-weight: 800; background: linear-gradient(90deg,#3b82f6,#06b6d4); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .top-right { display:flex; align-items:center; gap:8px; }
+    .live-dot  { width:8px; height:8px; border-radius:50%; background:var(--green); animation: pulse 1.5s infinite; }
+    .live-dot.off { background: var(--red); }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(1.4)} }
+    .live-time { color: var(--cyan); font-size:0.8rem; font-family:monospace; }
+
+    /* ── Pages ── */
+    .page { display:none; padding: 14px; }
+    .page.active { display:block; }
+
+    /* ── Status Hero Card ── */
+    .hero-card {
+      background: linear-gradient(135deg, #1a2235, #0f172a);
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      padding: 20px;
+      margin-bottom: 14px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-card::before {
+      content:'';
+      position:absolute; top:0; left:0; right:0; height:3px;
+      background: linear-gradient(90deg, var(--blue), var(--cyan), var(--purple));
+    }
+    .hero-status-icon { font-size: 3rem; margin-bottom: 6px; }
+    .hero-status-text { font-size: 1.6rem; font-weight: 800; }
+    .hero-status-text.normal   { color: var(--green); }
+    .hero-status-text.warning  { color: var(--yellow); }
+    .hero-status-text.critical { color: var(--red); animation: blink .7s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+    .hero-device { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    .hero-score  { color: var(--cyan); font-size: 0.85rem; margin-top: 6px; }
+
+    /* ── 2-col sensor grid ── */
+    .sensor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .s-card {
+      background: var(--card2);
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      padding: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    .s-card::after {
+      content:'';
+      position:absolute; bottom:0; left:0; right:0; height:3px;
+    }
+    .s-card.temp::after   { background: linear-gradient(90deg,#ef4444,#f97316); }
+    .s-card.hum::after    { background: linear-gradient(90deg,#3b82f6,#06b6d4); }
+    .s-card.vib::after    { background: linear-gradient(90deg,#8b5cf6,#ec4899); }
+    .s-card.health::after { background: linear-gradient(90deg,#10b981,#34d399); }
+    .s-card.rul::after    { background: linear-gradient(90deg,#f59e0b,#fbbf24); }
+    .s-card.gan::after    { background: linear-gradient(90deg,#6366f1,#8b5cf6); }
+
+    .s-icon  { font-size: 1.4rem; margin-bottom: 6px; }
+    .s-label { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+    .s-value { font-size: 1.7rem; font-weight: 700; line-height: 1.1; margin: 2px 0; }
+    .s-unit  { font-size: 0.7rem; color: var(--muted); }
+    .s-bar   { height: 3px; background: rgba(255,255,255,0.07); border-radius: 2px; margin-top: 8px; overflow:hidden; }
+    .s-bar-fill { height:100%; border-radius:2px; transition: width .5s; }
+
+    /* ── Section title ── */
+    .sec-title { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin: 16px 0 8px; }
+
+    /* ── Chart card ── */
+    .chart-wrap {
+      background: var(--card2);
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .chart-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 10px; font-weight: 600; }
+
+    /* ── Alert cards ── */
+    .alert-card {
+      background: rgba(239,68,68,0.08);
+      border: 1px solid rgba(239,68,68,0.25);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 10px;
+      animation: slideIn .3s ease;
+    }
+    .alert-card.warn {
+      background: rgba(245,158,11,0.08);
+      border-color: rgba(245,158,11,0.25);
+    }
+    @keyframes slideIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    .alert-top    { display:flex; justify-content:space-between; margin-bottom:8px; }
+    .alert-sev    { font-size:0.85rem; font-weight:700; }
+    .alert-dev    { font-size:0.75rem; color:var(--muted); }
+    .alert-chips  { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+    .chip         { background:rgba(255,255,255,0.07); border-radius:8px; padding:3px 8px; font-size:0.7rem; color:#cbd5e1; }
+    .alert-cause  { font-size:0.72rem; color:var(--yellow); margin-bottom:4px; }
+    .alert-time   { font-size:0.65rem; color:var(--muted); }
+    .no-alert     { text-align:center; padding:40px 20px; color:var(--muted); }
+    .no-alert-icon{ font-size:3rem; margin-bottom:10px; }
+
+    /* ── Metrics list ── */
+    .metric-list { background:var(--card2); border-radius:16px; border:1px solid var(--border); overflow:hidden; margin-bottom:12px; }
+    .metric-row  { display:flex; justify-content:space-between; padding:13px 16px; border-bottom:1px solid rgba(255,255,255,0.04); }
+    .metric-row:last-child { border-bottom:none; }
+    .metric-lbl  { color:var(--muted); font-size:0.82rem; }
+    .metric-val  { color:var(--cyan); font-size:0.82rem; font-weight:600; }
+
+    /* ── Bottom Nav ── */
+    .bottom-nav {
+      position: fixed; bottom:0; left:0; right:0;
+      background: #0d1b2e;
+      border-top: 1px solid var(--border);
+      display: flex;
+      padding: 8px 0 14px;
+      z-index: 200;
+    }
+    .nav-item {
+      flex: 1; display:flex; flex-direction:column;
+      align-items:center; gap:3px; cursor:pointer;
+      padding: 4px 0;
+      transition: background .2s;
+    }
+    .nav-item.active .nav-icon  { filter: drop-shadow(0 0 6px #3b82f6); }
+    .nav-item.active .nav-label { color: var(--blue); }
+    .nav-icon  { font-size: 1.3rem; }
+    .nav-label { font-size: 0.62rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* ── Anomaly top banner ── */
+    .anomaly-bar {
+      display:none; align-items:center; gap:10px;
+      padding:10px 16px;
+      background: rgba(239,68,68,0.12);
+      border-bottom: 1px solid rgba(239,68,68,0.3);
+    }
+    .anomaly-bar.show { display:flex; }
+    .anomaly-bar-text { flex:1; color:#fca5a5; font-size:0.82rem; font-weight:600; }
+    .anomaly-bar button { background:none; border:none; color:var(--muted); font-size:1rem; cursor:pointer; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Bar -->
+  <div class="top-bar">
+    <div class="top-logo">✈ AeroGuard</div>
+    <div class="top-right">
+      <div class="live-dot" id="liveDot"></div>
+      <span class="live-time" id="liveTime">--:--</span>
+    </div>
+  </div>
+
+  <!-- Anomaly Banner -->
+  <div class="anomaly-bar" id="anomalyBar">
+    <span>⚠</span>
+    <span class="anomaly-bar-text" id="anomalyBarText">Anomaly Detected</span>
+    <button onclick="this.parentElement.classList.remove('show')">✕</button>
+  </div>
+
+  <!-- Offline Banner -->
+  <div id="offlineBar" style="display:flex;align-items:center;gap:10px;padding:10px 16px;background:rgba(100,116,139,0.15);border-bottom:1px solid rgba(100,116,139,0.3);">
+    <span>📡</span>
+    <span style="flex:1;color:#94a3b8;font-size:0.82rem;">Backend offline — waiting for server to start...</span>
+  </div>
+
+  <!-- ── PAGE: Dashboard ── -->
+  <div class="page active" id="page-dash">
+
+    <!-- Hero status -->
+    <div class="hero-card">
+      <div class="hero-status-icon" id="m-statusIcon">✅</div>
+      <div class="hero-status-text normal" id="m-statusText">NORMAL</div>
+      <div class="hero-device" id="m-device">Device: --</div>
+      <div class="hero-score">GAN Score: <span id="m-ganScore">--</span> &nbsp;|&nbsp; Threshold: <span id="m-threshold">--</span></div>
+    </div>
+
+    <!-- Sensor grid -->
+    <div class="sec-title">Live Sensor Readings</div>
+    <div class="sensor-grid">
+      <div class="s-card temp">
+        <div class="s-icon">🌡</div>
+        <div class="s-label">Temperature</div>
+        <div class="s-value" id="m-temp">--</div>
+        <div class="s-unit">°C</div>
+        <div class="s-bar"><div class="s-bar-fill" id="m-tempBar" style="background:linear-gradient(90deg,#ef4444,#f97316)"></div></div>
+      </div>
+      <div class="s-card hum">
+        <div class="s-icon">💧</div>
+        <div class="s-label">Humidity</div>
+        <div class="s-value" id="m-hum">--</div>
+        <div class="s-unit">%</div>
+        <div class="s-bar"><div class="s-bar-fill" id="m-humBar" style="background:linear-gradient(90deg,#3b82f6,#06b6d4)"></div></div>
+      </div>
+      <div class="s-card vib">
+        <div class="s-icon">📳</div>
+        <div class="s-label">Vibration</div>
+        <div class="s-value" id="m-vib">--</div>
+        <div class="s-unit">intensity</div>
+        <div class="s-bar"><div class="s-bar-fill" id="m-vibBar" style="background:linear-gradient(90deg,#8b5cf6,#ec4899)"></div></div>
+      </div>
+      <div class="s-card health">
+        <div class="s-icon">❤</div>
+        <div class="s-label">Health</div>
+        <div class="s-value" id="m-health">--</div>
+        <div class="s-unit">%</div>
+        <div class="s-bar"><div class="s-bar-fill" id="m-healthBar" style="background:linear-gradient(90deg,#10b981,#34d399)"></div></div>
+      </div>
+      <div class="s-card rul">
+        <div class="s-icon">⏱</div>
+        <div class="s-label">Remaining Life</div>
+        <div class="s-value" id="m-rul">--</div>
+        <div class="s-unit">hours</div>
+      </div>
+      <div class="s-card gan">
+        <div class="s-icon">🔍</div>
+        <div class="s-label">GAN Score</div>
+        <div class="s-value" id="m-score">--</div>
+        <div class="s-unit">anomaly index</div>
+      </div>
+    </div>
+
+    <!-- Metrics -->
+    <div class="sec-title">Performance</div>
+    <div class="metric-list">
+      <div class="metric-row"><span class="metric-lbl">Total Readings</span><span class="metric-val" id="m-total">0</span></div>
+      <div class="metric-row"><span class="metric-lbl">Anomalies</span><span class="metric-val" id="m-anomalies">0</span></div>
+      <div class="metric-row"><span class="metric-lbl">Accuracy</span><span class="metric-val" id="m-accuracy">--</span></div>
+      <div class="metric-row"><span class="metric-lbl">Active Devices</span><span class="metric-val" id="m-devices">0</span></div>
+    </div>
+  </div>
+
+  <!-- ── PAGE: Charts ── -->
+  <div class="page" id="page-charts">
+    <div class="sec-title">Temperature (°C)</div>
+    <div class="chart-wrap">
+      <canvas id="m-tempChart" height="130"></canvas>
+    </div>
+    <div class="sec-title">Humidity (%)</div>
+    <div class="chart-wrap">
+      <canvas id="m-humChart" height="130"></canvas>
+    </div>
+    <div class="sec-title">Vibration (×100)</div>
+    <div class="chart-wrap">
+      <canvas id="m-vibChart" height="130"></canvas>
+    </div>
+    <div class="sec-title">GAN Anomaly Score</div>
+    <div class="chart-wrap">
+      <canvas id="m-scoreChart" height="130"></canvas>
+    </div>
+  </div>
+
+  <!-- ── PAGE: Alerts ── -->
+  <div class="page" id="page-alerts">
+    <div class="sec-title">Recent Anomaly Alerts</div>
+    <div id="m-alertsList">
+      <div class="no-alert">
+        <div class="no-alert-icon">✅</div>
+        <div>No alerts — all systems normal</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav">
+    <div class="nav-item active" onclick="switchPage('dash', this)">
+      <span class="nav-icon">📊</span>
+      <span class="nav-label">Dashboard</span>
+    </div>
+    <div class="nav-item" onclick="switchPage('charts', this)">
+      <span class="nav-icon">📈</span>
+      <span class="nav-label">Charts</span>
+    </div>
+    <div class="nav-item" onclick="switchPage('alerts', this)">
+      <span class="nav-icon">🚨</span>
+      <span class="nav-label">Alerts</span>
+    </div>
+  </nav>
+
+<script>
+const API = 'https://YOUR_NGROK_BACKEND_URL.ngrok-free.app';  // <-- paste ngrok backend URL here
+
+// ── Page switching ─────────────────────────────────────────
+function switchPage(name, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ── Clock ──────────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById('liveTime').textContent = new Date().toLocaleTimeString();
+}, 1000);
+document.getElementById('liveTime').textContent = new Date().toLocaleTimeString();
+
+// ── Charts setup ───────────────────────────────────────────
+Chart.defaults.color = '#64748b';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
+
+function makeChart(id, color) {
+  return new Chart(document.getElementById(id).getContext('2d'), {
+    type: 'line',
+    data: { labels: [], datasets: [{ data: [], borderColor: color, backgroundColor: color.replace(')', ',0.1)').replace('rgb', 'rgba'), tension: 0.4, fill: true, pointRadius: 0, borderWidth: 2 }] },
+    options: {
+      responsive: true, animation: { duration: 200 },
+      plugins: { legend: { display: false } },
+      scales: { x: { ticks: { maxTicksLimit: 5 } }, y: { beginAtZero: false } }
+    }
+  });
+}
+
+const charts = {
+  temp:  makeChart('m-tempChart',  '#ef4444'),
+  hum:   makeChart('m-humChart',   '#3b82f6'),
+  vib:   makeChart('m-vibChart',   '#8b5cf6'),
+  score: makeChart('m-scoreChart', '#06b6d4'),
+};
+
+// ── Update charts ──────────────────────────────────────────
+function updateCharts(readings) {
+  const slice = readings.slice(-20);
+  const labels = slice.map((_, i) => i % 5 === 0 ? new Date().toLocaleTimeString() : '');
+  ['temp','hum','vib','score'].forEach(k => {
+    charts[k].data.labels = labels;
+  });
+  charts.temp.data.datasets[0].data  = slice.map(r => r.temperature ?? 0);
+  charts.hum.data.datasets[0].data   = slice.map(r => r.humidity ?? 0);
+  charts.vib.data.datasets[0].data   = slice.map(r => (r.vibration ?? 0) * 100);
+  charts.score.data.datasets[0].data = slice.map(r => r.anomaly_score ?? 0);
+  Object.values(charts).forEach(c => c.update());
+}
+
+// ── Update cards ───────────────────────────────────────────
+function updateCards(d) {
+  const l = d.latest || {};
+  if (!l.temperature) return;
+
+  document.getElementById('m-temp').textContent   = l.temperature?.toFixed(1);
+  document.getElementById('m-hum').textContent    = l.humidity?.toFixed(1);
+  document.getElementById('m-vib').textContent    = l.vibration?.toFixed(3);
+  document.getElementById('m-health').textContent = l.health_pct?.toFixed(0) ?? '--';
+  document.getElementById('m-rul').textContent    = l.rul_hours?.toFixed(0) ?? '--';
+  document.getElementById('m-score').textContent  = l.anomaly_score?.toFixed(3) ?? '--';
+  document.getElementById('m-ganScore').textContent   = l.anomaly_score?.toFixed(3) ?? '--';
+  document.getElementById('m-threshold').textContent  = d.auto_threshold ?? '--';
+  document.getElementById('m-device').textContent     = 'Device: ' + (l.device_id ?? '--');
+
+  // Bars
+  document.getElementById('m-tempBar').style.width   = Math.min(100, (l.temperature/80)*100) + '%';
+  document.getElementById('m-humBar').style.width    = Math.min(100, l.humidity) + '%';
+  document.getElementById('m-vibBar').style.width    = Math.min(100, l.vibration*100) + '%';
+  document.getElementById('m-healthBar').style.width = Math.min(100, l.health_pct ?? 0) + '%';
+
+  // Status hero
+  const sev = l.severity || 'NORMAL';
+  const statusEl = document.getElementById('m-statusText');
+  statusEl.textContent = sev;
+  statusEl.className = 'hero-status-text ' + sev.toLowerCase();
+  document.getElementById('m-statusIcon').textContent =
+    sev === 'CRITICAL' ? '🔴' : sev === 'WARNING' ? '🟡' : '✅';
+
+  // Anomaly banner
+  if (l.anomaly) {
+    const bar = document.getElementById('anomalyBar');
+    document.getElementById('anomalyBarText').textContent =
+      `${sev} — ${l.device_id}: Temp ${l.temperature?.toFixed(1)}°C Vib ${l.vibration?.toFixed(3)}`;
+    bar.classList.add('show');
+  }
+
+  // Stats
+  const stats = d.device_stats || {};
+  const devs  = Object.keys(stats);
+  let total = 0, anom = 0;
+  devs.forEach(k => { total += stats[k].total_readings||0; anom += stats[k].anomaly_count||0; });
+  document.getElementById('m-total').textContent    = total;
+  document.getElementById('m-anomalies').textContent = anom;
+  document.getElementById('m-accuracy').textContent  = total > 0 ? ((total-anom)/total*100).toFixed(1)+'%' : '--';
+  document.getElementById('m-devices').textContent   = devs.length;
+
+  // Live dot
+  document.getElementById('liveDot').className = 'live-dot';
+}
+
+// ── Update alerts ──────────────────────────────────────────
+let lastAlertLen = 0;
+function updateAlerts(alerts) {
+  const list = document.getElementById('m-alertsList');
+  if (!alerts || alerts.length === 0) {
+    list.innerHTML = '<div class="no-alert"><div class="no-alert-icon">✅</div><div>No alerts — all systems normal</div></div>';
+    return;
+  }
+  list.innerHTML = alerts.slice(-10).reverse().map(a => `
+    <div class="alert-card ${a.severity==='CRITICAL'?'':'warn'}">
+      <div class="alert-top">
+        <span class="alert-sev" style="color:${a.severity==='CRITICAL'?'#ef4444':'#f59e0b'}">${a.severity==='CRITICAL'?'🔴':'🟡'} ${a.severity}</span>
+        <span class="alert-dev">${a.device_id}</span>
+      </div>
+      <div class="alert-chips">
+        <span class="chip">🌡 ${a.temperature?.toFixed(1)}°C</span>
+        <span class="chip">💧 ${a.humidity?.toFixed(1)}%</span>
+        <span class="chip">📳 ${a.vibration?.toFixed(3)}</span>
+        <span class="chip">🔍 ${a.anomaly_score?.toFixed(3)}</span>
+      </div>
+      ${a.causes?.length ? `<div class="alert-cause">⚡ ${a.causes.join(' • ')}</div>` : ''}
+      <div class="alert-time">${a.time ? new Date(a.time).toLocaleString() : ''}</div>
+    </div>
+  `).join('');
+}
+
+// ── Poll backend ───────────────────────────────────────────
+let isOnline = false;
+
+function setOfflineState() {
+  document.getElementById('liveDot').className = 'live-dot off';
+  // Show offline banner
+  const bar = document.getElementById('offlineBar');
+  if (bar) bar.style.display = 'flex';
+}
+
+function setOnlineState() {
+  document.getElementById('liveDot').className = 'live-dot';
+  const bar = document.getElementById('offlineBar');
+  if (bar) bar.style.display = 'none';
+}
+
+async function poll() {
+  try {
+    const r = await fetch(API + '/dashboard-data', { signal: AbortSignal.timeout(4000) });
+    const d = await r.json();
+    setOnlineState();
+    updateCards(d);
+    updateCharts(d.readings || []);
+    updateAlerts(d.alerts || []);
+  } catch {
+    setOfflineState();
+  }
+}
+
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>
